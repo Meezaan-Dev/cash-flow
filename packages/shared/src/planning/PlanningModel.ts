@@ -15,6 +15,7 @@ export interface PlannedExpense {
 	category: string;
 	subcategory?: string;
 	accountId?: string;
+	coveredByRecurringId?: string;
 	notes?: string;
 	url?: string;
 	priority?: PlannedExpensePriority;
@@ -32,6 +33,9 @@ export interface PaymentPlan {
 	originalTotal: number;
 	basePaidAmount: number;
 	expectedPaymentAmount?: number;
+	settlementQuoteAmount?: number;
+	settlementFees?: number;
+	settlementQuoteValidUntil?: string;
 	startDate?: Date;
 	expectedCompletionDate?: Date;
 	category?: string;
@@ -61,6 +65,7 @@ type PlannedExpenseDoc = {
 	category?: string;
 	subcategory?: string;
 	accountId?: string;
+	coveredByRecurringId?: string;
 	notes?: string;
 	url?: string;
 	priority?: string;
@@ -78,6 +83,9 @@ type PaymentPlanDoc = {
 	originalTotal?: number;
 	basePaidAmount?: number;
 	expectedPaymentAmount?: number;
+	settlementQuoteAmount?: number;
+	settlementFees?: number;
+	settlementQuoteValidUntil?: string;
 	startDate?: unknown;
 	expectedCompletionDate?: unknown;
 	category?: string;
@@ -122,6 +130,7 @@ export const normalizePlannedExpense = (doc: PlannedExpenseDoc): PlannedExpense 
 		category: doc.category ?? '',
 		subcategory: doc.subcategory || undefined,
 		accountId: doc.accountId || undefined,
+		coveredByRecurringId: doc.coveredByRecurringId || undefined,
 		notes: doc.notes || undefined,
 		url: doc.url || undefined,
 		priority,
@@ -169,6 +178,9 @@ export const normalizePaymentPlan = (doc: PaymentPlanDoc): PaymentPlan => {
 		originalTotal: doc.originalTotal ?? 0,
 		basePaidAmount: doc.basePaidAmount ?? 0,
 		expectedPaymentAmount: doc.expectedPaymentAmount,
+		settlementQuoteAmount: doc.settlementQuoteAmount,
+		settlementFees: doc.settlementFees,
+		settlementQuoteValidUntil: doc.settlementQuoteValidUntil,
 		...(startDate ? { startDate } : {}),
 		...(expectedCompletionDate ? { expectedCompletionDate } : {}),
 		category: doc.category || undefined,

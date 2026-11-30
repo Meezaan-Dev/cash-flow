@@ -20,6 +20,7 @@ export type BudgetFormData = Omit<CreateBudgetInput, 'userId'>;
 export const useBudgets = () => {
 	const [budgets, setBudgets] = useState<Budget[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState<string | null>(null);
 	const { user, authReady } = useAuthUser();
 
 	useEffect(() => {
@@ -27,10 +28,12 @@ export const useBudgets = () => {
 		if (!user) {
 			setBudgets([]);
 			setLoading(false);
+			setError(null);
 			return;
 		}
 
 		setLoading(true);
+		setError(null);
 		return onSnapshot(
 			query(collection(db, 'users', user.uid, 'budgets')),
 			(snapshot) => {
@@ -40,9 +43,11 @@ export const useBudgets = () => {
 					)
 				);
 				setLoading(false);
+				setError(null);
 			},
 			(error) => {
 				console.error('Error fetching budgets:', error);
+				setError('Budgets could not be loaded.');
 				setLoading(false);
 			}
 		);
@@ -87,5 +92,6 @@ export const useBudgets = () => {
 		repeatBudget,
 		reorderBudgets,
 		loading,
+		error,
 	};
 };

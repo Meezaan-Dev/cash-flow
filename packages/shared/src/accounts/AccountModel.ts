@@ -1,5 +1,6 @@
 import { Account, AccountType, NetWorthData } from '../types';
 import { parseDbDateOrNull } from '../utils/date';
+import { sumMoney } from '../utils/money';
 
 export type { Account };
 
@@ -15,6 +16,7 @@ type AccountDoc = {
 	color?: string;
 	icon?: string;
 	createdAt?: unknown;
+	lastConfirmedAt?: unknown;
 };
 
 const normalizePositiveAmount = (amount?: number): number =>
@@ -41,8 +43,19 @@ export const getAccountLiability = (account: Account): number =>
 export const getAccountAssetValue = (account: Account): number =>
 	Math.max(account.balance, 0);
 
-export const calculateAvailableBalance = (accounts: Account[]): number =>
-	accounts.reduce((sum, account) => sum + getAccountAvailableBalance(account), 0);
+export const calculateLiquidCash = (
+	accounts: Account[],
+	spendableSavingsAccountIds: string[] = []
+): number => sumMoney(accounts
+	.filter((account) =>
+		account.type === 'debit' || account.type === 'cash' ||
+		(account.type === 'savings' && Boolean(account.id && spendableSavingsAccountIds.includes(account.id)))
+	)
+	.map((account) => account.balance));
+
+export const calculateCreditCapacity = (accounts: Account[]): number =>
+	sumMoney(accounts.filter((account) => account.type === 'credit')
+		.map((account) => Math.max(0, getAccountAvailableBalance(account))));
 
 export const normalizeAccount = (doc: AccountDoc): Account => {
 	const normalizedType = normalizeAccountType(doc.type);
@@ -63,6 +76,8 @@ export const normalizeAccount = (doc: AccountDoc): Account => {
 	if (createdParsed) {
 		account.createdAt = createdParsed;
 	}
+	const confirmedParsed = doc.lastConfirmedAt != null ? parseDbDateOrNull(doc.lastConfirmedAt) : null;
+	if (confirmedParsed) account.lastConfirmedAt = confirmedParsed;
 
 	return account;
 };
@@ -70,15 +85,9 @@ export const normalizeAccount = (doc: AccountDoc): Account => {
 export const normalizeAccounts = (docs: AccountDoc[]): Account[] => docs.map(normalizeAccount);
 
 export const calculateNetWorth = (accounts: Account[]): NetWorthData => {
-	const assets = accounts.reduce(
-		(sum, account) => sum + getAccountAssetValue(account),
-		0
-	);
+		const assets = sumMoney(accounts.map(getAccountAssetValue));
 
-	const liabilities = accounts.reduce(
-		(sum, account) => sum + getAccountLiability(account),
-		0
-	);
+		const liabilities = sumMoney(accounts.map(getAccountLiability));
 
 	return {
 		assets,

@@ -20,6 +20,7 @@ export interface PlanningControllerReturn {
 	plannedExpenses: PlannedExpense[];
 	paymentPlans: PaymentPlan[];
 	loading: boolean;
+	error: string | null;
 	addPlannedExpense: (expense: AddPlannedExpenseData) => Promise<void>;
 	updatePlannedExpense: (
 		id: string,

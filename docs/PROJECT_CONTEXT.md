@@ -63,19 +63,21 @@ The app now follows an app-flow structure with domain logic separated from pages
 - `packages/shared/src/`: Firebase, shared types, models, hooks, and date/currency/category utilities used across app shells.
 - `packages/ui/src/`: shared UI package placeholder for reusable primitives as they are extracted.
 
-Firebase data is scoped under `users/{userId}/` subcollections for accounts, transactions, budgets, planned expenses, payment plans, categories, recurring transaction templates, and random notes. Security rules validate ownership, allowed fields, enums, timestamps, money bounds, transfer metadata, budget lifecycle fields, planning fields, category shape, and random note length.
+Firebase data is scoped under `users/{userId}/` subcollections for accounts, transactions, budgets, planned expenses, payment plans, categories, recurring transaction templates, finance settings, savings goals, planning prompts, and random notes. Security rules validate ownership, allowed fields, enums, timestamps, money bounds, transfer metadata, budget lifecycle fields, planning fields, category shape, and random note length.
 
 There is only one deployed SPA. `apps/mobisite` is internal separation, not a second server or separate deployment.
 
 ## Important Rules
 
 - Accounts come before transactions in the user flow.
-- Transaction writes that change balances must stay atomic with Firestore `writeBatch` and `increment()`.
+- Transaction writes that change balances must stay atomic through the Cloud Function ledger's Firestore transactions and `increment()`.
 - Budget reorder writes must stay atomic so every document receives a consistent `displayOrder`.
 - Planned expenses and payment plans must not mutate account balances directly; convert or link them through real expense transactions.
 - Transfers are represented as two linked transaction records and two account balance updates.
 - Transfer records must keep shared `transferId` and opposite `transferDirection` metadata.
 - Recurring confirmations should store `recurringTransactionId` and `recurringOccurrenceDate`.
+- Recurring confirmations use a deterministic server document ID so repeat requests for the same occurrence do not post twice.
+- Liquid cash excludes credit capacity. Payday and affordability estimates are separate from actual balances and depend on entered commitments.
 - Template-only recurring items omit frequency and expected date; new scheduled reminders are monthly.
 - Balance corrections must use the normal atomic transaction write, never a direct balance overwrite.
 - Keep data normalization in domain models and Firebase behavior in domain hooks.

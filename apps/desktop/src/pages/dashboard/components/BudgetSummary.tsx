@@ -132,7 +132,7 @@ const BudgetSummary: React.FC<BudgetSummaryProps> = ({
 					label={totalRemaining >= 0 ? 'Remaining' : 'Over budget'}
 					amount={Math.abs(totalRemaining)}
 					tone={totalRemaining >= 0 ? 'balance-positive' : 'balance-negative'}
-					note={totalRemaining >= 0 ? 'Available to spend' : 'Beyond limits'}
+						note={totalRemaining >= 0 ? 'Remaining allocation' : 'Beyond limits'}
 				/>
 				<SummaryCard
 					label="Needs attention"

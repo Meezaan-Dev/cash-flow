@@ -11,6 +11,7 @@ import { useCategoriesContext } from '@/domains/categories/context/CategoriesCon
 import { useTransactionsContext } from '@/domains/transactions/context/TransactionsContext';
 import { formatCurrency } from '@/utils/formatCurrency';
 import { getBalanceAdjustment } from '@/domains/accounts/utils/balanceAdjustment';
+import { toLocalDateKey } from '@cash-flow/shared/utils/date';
 
 interface ReconcileFormProps {
 	onClose: () => void;
@@ -18,10 +19,10 @@ interface ReconcileFormProps {
 }
 
 type Step = 'edit' | 'confirm' | 'done';
-const todayKey = () => new Date().toISOString().split('T')[0];
+const todayKey = () => toLocalDateKey(new Date());
 
 const ReconcileForm: React.FC<ReconcileFormProps> = ({ onClose, accountId }) => {
-	const { accounts } = useAccountsContext();
+	const { accounts, updateAccount } = useAccountsContext();
 	const { addTransaction } = useTransactionsContext();
 	const { categoryOptions } = useCategoriesContext();
 	const { mainAccountId } = useMainAccountPreference();
@@ -82,6 +83,7 @@ const ReconcileForm: React.FC<ReconcileFormProps> = ({ onClose, accountId }) => 
 					date: new Date(`${date}T12:00:00`),
 				});
 			}
+			await updateAccount(selectedAccount.id, { lastConfirmedAt: new Date() });
 			setStep('done');
 		} catch (caught) {
 			setError(getAppErrorMessage(caught, { operation: 'Balance update' }));

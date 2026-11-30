@@ -5,6 +5,7 @@ import { Account, AccountType, NetWorthData } from '@/types';
 interface AccountsContextValue {
 	accounts: Account[];
 	loading: boolean;
+	error: string | null;
 	addAccount: (account: Omit<Account, 'id' | 'createdAt' | 'userId'>) => Promise<void>;
 	updateAccount: (id: string, updates: Partial<Account>) => Promise<void>;
 	deleteAccount: (id: string) => Promise<void>;

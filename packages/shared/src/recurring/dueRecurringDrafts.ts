@@ -5,6 +5,7 @@ export interface DueRecurringDraft {
 	recurringTransaction: RecurringTransaction;
 	occurrenceDate: Date;
 	occurrenceDateKey: string;
+	amount: number;
 }
 
 export const getRecurringOccurrenceDateKey = (date: Date): string => {
@@ -36,6 +37,14 @@ const isExpectedOnDate = (expectedDate: number | undefined, date: Date): boolean
 	return expectedDate === dateDay || (expectedDate > daysInMonth && dateDay === daysInMonth);
 };
 
+const isActiveOn = (transaction: RecurringTransaction, key: string): boolean =>
+	(!transaction.startDate || key >= transaction.startDate) &&
+	(!transaction.endDate || key <= transaction.endDate);
+
+export const getRecurringAmountOn = (transaction: RecurringTransaction, key: string): number =>
+	transaction.futureAmountDate && transaction.futureAmount && key >= transaction.futureAmountDate
+		? transaction.futureAmount : transaction.amount;
+
 const addDays = (date: Date, days: number): Date =>
 	new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 
@@ -51,6 +60,7 @@ export const getDueRecurringDrafts = (
 		.filter(
 			(transaction) =>
 				transaction.mode !== 'template' &&
+				isActiveOn(transaction, occurrenceDateKey) &&
 				isExpectedOnDate(transaction.expectedDate, today) &&
 				transaction.id &&
 				!confirmedKeys.has(`${transaction.id}:${occurrenceDateKey}`)
@@ -59,6 +69,7 @@ export const getDueRecurringDrafts = (
 			recurringTransaction,
 			occurrenceDate: today,
 			occurrenceDateKey,
+			amount: getRecurringAmountOn(recurringTransaction, occurrenceDateKey),
 		}));
 };
 
@@ -82,6 +93,7 @@ export const getUpcomingRecurringDrafts = (
 					(transaction) =>
 						transaction.id &&
 						transaction.mode !== 'template' &&
+						isActiveOn(transaction, occurrenceDateKey) &&
 						isExpectedOnDate(transaction.expectedDate, occurrenceDate) &&
 						!confirmedKeys.has(`${transaction.id}:${occurrenceDateKey}`)
 				)
@@ -89,6 +101,7 @@ export const getUpcomingRecurringDrafts = (
 					recurringTransaction,
 					occurrenceDate,
 					occurrenceDateKey,
+					amount: getRecurringAmountOn(recurringTransaction, occurrenceDateKey),
 				}));
 		})
 		.sort((left, right) => {

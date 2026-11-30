@@ -7,6 +7,16 @@ import {
 const today = new Date(2026, 4, 22);
 
 describe('getDueRecurringDrafts', () => {
+	it('honours start/end dates and a future amount without changing past occurrences', () => {
+		const recurring = [{ id: 'salary', title: 'Salary', amount: 1000, futureAmount: 1200,
+			futureAmountDate: '2027-03-24', startDate: '2027-01-24', endDate: '2027-04-24',
+			mode: 'scheduled' as const, frequency: 'monthly' as const, expectedDate: 24,
+			category: 'income', type: 'income' as const }];
+		expect(getDueRecurringDrafts(recurring, [], new Date(2026, 11, 24))).toHaveLength(0);
+		expect(getDueRecurringDrafts(recurring, [], new Date(2027, 1, 24))[0].amount).toBe(1000);
+		expect(getDueRecurringDrafts(recurring, [], new Date(2027, 2, 24))[0].amount).toBe(1200);
+		expect(getDueRecurringDrafts(recurring, [], new Date(2027, 4, 24))).toHaveLength(0);
+	});
 	it('does not prompt for a template-only item even if stale schedule data remains', () => {
 		const drafts = getDueRecurringDrafts(
 			[{

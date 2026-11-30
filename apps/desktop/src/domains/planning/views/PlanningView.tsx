@@ -23,7 +23,7 @@ import type {
 } from '@cash-flow/shared/planning/PlanningModel';
 import { sortPlannedExpensesByDisplayOrder } from '@cash-flow/shared/planning/PlanningModel';
 import { getAppErrorMessage } from '@cash-flow/shared/errors';
-import { parseDbDateOrNull } from '@cash-flow/shared/utils/date';
+import { parseDbDateOrNull, toLocalDateKey, toLocalMonthKey } from '@cash-flow/shared/utils/date';
 import { usePlanningContext } from '@/domains/planning/context/PlanningContext';
 import { useTransactionsContext } from '@/domains/transactions/context/TransactionsContext';
 import { useAccountsContext } from '@/domains/accounts/context/AccountsContext';
@@ -31,6 +31,9 @@ import { useCategoriesContext } from '@/domains/categories/context/CategoriesCon
 import { useBudgetsContext } from '@/domains/budgets/context/BudgetsContext';
 import { budgetOverlapsMonth } from '@/domains/budgets/models/BudgetModel';
 import PlanBudgetsTab from '@/domains/planning/views/PlanBudgetsTab';
+import PaydayPlanTab from '@/domains/planning/views/PaydayPlanTab';
+import AffordabilityTab from '@/domains/planning/views/AffordabilityTab';
+import AnnualReviewTab from '@/domains/planning/views/AnnualReviewTab';
 import { Button } from '@/components/app/ui/button';
 import { Input } from '@/components/app/ui/input';
 import { Label } from '@/components/app/ui/label';
@@ -69,7 +72,7 @@ import { liquidGlassPanel, liquidGlassSoft } from '@/styles/marketingStyles';
 
 type WizardMode = 'planned' | 'wishlist' | 'payment';
 type PlanningListTab = 'all' | 'planned' | 'wishlist';
-type PlanHubTab = 'monthly' | 'budgets' | 'wishlist' | 'payments';
+type PlanHubTab = 'monthly' | 'payday' | 'affordability' | 'annual' | 'budgets' | 'wishlist' | 'payments';
 type PendingPlanDeletion =
 	| { kind: 'planned'; id: string; label: string }
 	| { kind: 'payment'; id: string; label: string };
@@ -85,6 +88,7 @@ type PlannedFormState = {
 	category: string;
 	subcategory: string;
 	accountId: string;
+	coveredByRecurringId: string;
 	notes: string;
 	url: string;
 	priority: PlannedExpensePriority;
@@ -97,6 +101,9 @@ type PaymentPlanFormState = {
 	originalTotal: string;
 	basePaidAmount: string;
 	expectedPaymentAmount: string;
+	settlementQuoteAmount: string;
+	settlementFees: string;
+	settlementQuoteValidUntil: string;
 	startDate: string;
 	expectedCompletionDate: string;
 	category: string;
@@ -105,9 +112,9 @@ type PaymentPlanFormState = {
 	status: PaymentPlan['status'];
 };
 
-const todayDateKey = () => new Date().toISOString().slice(0, 10);
-const currentMonthKey = () => new Date().toISOString().slice(0, 7);
-const dateToInput = (date?: Date): string => (date ? date.toISOString().slice(0, 10) : '');
+const todayDateKey = () => toLocalDateKey(new Date());
+const currentMonthKey = () => toLocalMonthKey(new Date());
+const dateToInput = (date?: Date): string => (date ? toLocalDateKey(date) : '');
 
 const emptyPlannedForm = (status: PlannedExpenseStatus = 'planned'): PlannedFormState => ({
 	title: '',
@@ -117,6 +124,7 @@ const emptyPlannedForm = (status: PlannedExpenseStatus = 'planned'): PlannedForm
 	category: status === 'wishlist' ? WISHLIST_CATEGORY : '',
 	subcategory: '',
 	accountId: '__none__',
+	coveredByRecurringId: '__none__',
 	notes: '',
 	url: '',
 	priority: 'medium',
@@ -128,6 +136,9 @@ const emptyPaymentPlanForm = (): PaymentPlanFormState => ({
 	originalTotal: '',
 	basePaidAmount: '0',
 	expectedPaymentAmount: '',
+	settlementQuoteAmount: '',
+	settlementFees: '0',
+	settlementQuoteValidUntil: '',
 	startDate: todayDateKey(),
 	expectedCompletionDate: '',
 	category: '',
@@ -184,7 +195,7 @@ const PlanningView: React.FC = () => {
 		calculatePaymentPlansProgress,
 		getCurrentMonthKey,
 	} = usePlanningContext();
-	const { transactions, addTransaction } = useTransactionsContext();
+	const { transactions, recurringTransactions, addTransaction } = useTransactionsContext();
 	const { budgets } = useBudgetsContext();
 	const { accounts } = useAccountsContext();
 	const { categories, categoryOptions, getCategoryPathLabel, getCategoryLabel } =
@@ -321,6 +332,7 @@ const PlanningView: React.FC = () => {
 						: expense.category,
 				subcategory: expense.subcategory ?? '',
 				accountId: expense.accountId ?? '__none__',
+				coveredByRecurringId: expense.coveredByRecurringId ?? '__none__',
 				notes: expense.notes ?? '',
 				url: expense.url ?? '',
 				priority: expense.priority ?? 'medium',
@@ -344,6 +356,9 @@ const PlanningView: React.FC = () => {
 				expectedPaymentAmount: plan.expectedPaymentAmount
 					? String(plan.expectedPaymentAmount)
 					: '',
+				settlementQuoteAmount: plan.settlementQuoteAmount?.toString() ?? '',
+				settlementFees: plan.settlementFees?.toString() ?? '0',
+				settlementQuoteValidUntil: plan.settlementQuoteValidUntil ?? '',
 				startDate: dateToInput(plan.startDate),
 				expectedCompletionDate: dateToInput(plan.expectedCompletionDate),
 				category: plan.category ?? '',
@@ -420,6 +435,8 @@ const PlanningView: React.FC = () => {
 						subcategory: plannedForm.subcategory || undefined,
 						accountId:
 							plannedForm.accountId === '__none__' ? undefined : plannedForm.accountId,
+						coveredByRecurringId: plannedForm.coveredByRecurringId === '__none__'
+							? undefined : plannedForm.coveredByRecurringId,
 						notes: plannedForm.notes || undefined,
 						url: plannedForm.url || undefined,
 						priority: plannedForm.priority,
@@ -458,6 +475,11 @@ const PlanningView: React.FC = () => {
 				expectedPaymentAmount: paymentPlanForm.expectedPaymentAmount
 					? Number(paymentPlanForm.expectedPaymentAmount)
 					: undefined,
+				settlementQuoteAmount: paymentPlanForm.settlementQuoteAmount
+					? Number(paymentPlanForm.settlementQuoteAmount) : undefined,
+				settlementFees: paymentPlanForm.settlementQuoteAmount
+					? Number(paymentPlanForm.settlementFees || 0) : undefined,
+				settlementQuoteValidUntil: paymentPlanForm.settlementQuoteValidUntil || undefined,
 				startDate: paymentPlanForm.startDate
 					? new Date(`${paymentPlanForm.startDate}T12:00:00`)
 					: undefined,
@@ -651,7 +673,10 @@ const PlanningView: React.FC = () => {
 			<div className="space-y-6">
 				<nav className="flex gap-2 overflow-x-auto rounded-2xl border bg-white/70 p-1 dark:bg-gray-950/50" aria-label="Plan views">
 					{([
-						['monthly', 'Monthly plan'],
+							['monthly', 'Monthly plan'],
+							['payday', 'Payday'],
+							['affordability', 'Affordability'],
+							['annual', 'Annual'],
 						['budgets', `Budgets (${budgetsForMonthCount})`],
 						['wishlist', `Wishlist (${wishlistItems.length})`],
 						['payments', `Payment plans (${activePaymentProgress.length})`],
@@ -719,6 +744,9 @@ const PlanningView: React.FC = () => {
 				{activeHubTab === 'budgets' && (
 					<PlanBudgetsTab defaultMonth={currentMonth} />
 				)}
+					{activeHubTab === 'payday' && <PaydayPlanTab />}
+					{activeHubTab === 'affordability' && <AffordabilityTab />}
+					{activeHubTab === 'annual' && <AnnualReviewTab />}
 
 				{activeHubTab === 'wishlist' && (
 					<PlansList
@@ -789,6 +817,7 @@ const PlanningView: React.FC = () => {
 							selectedPlannedCategory={selectedPlannedCategory}
 							categoryOptions={categoryOptions}
 							accounts={accounts}
+						recurringTransactions={recurringTransactions}
 							onChoosePlanned={() => openPlannedWizard('planned')}
 							onChooseWishlist={() => openPlannedWizard('wishlist')}
 							onChoosePayment={() => openPaymentWizard()}
@@ -851,6 +880,7 @@ interface WizardContentProps {
 	selectedPlannedCategory?: { subcategories: { value: string; label: string }[] };
 	categoryOptions: { value: string; label: string }[];
 	accounts: { id?: string; name: string }[];
+	recurringTransactions: { id?: string; title: string; mode?: string }[];
 	onChoosePlanned: () => void;
 	onChooseWishlist: () => void;
 	onChoosePayment: () => void;
@@ -866,6 +896,7 @@ const WizardContent: React.FC<WizardContentProps> = ({
 	selectedPlannedCategory,
 	categoryOptions,
 	accounts,
+	recurringTransactions,
 	onChoosePlanned,
 	onChooseWishlist,
 	onChoosePayment,
@@ -921,6 +952,7 @@ const WizardContent: React.FC<WizardContentProps> = ({
 			selectedCategory={selectedPlannedCategory}
 			categoryOptions={categoryOptions}
 			accounts={accounts}
+			recurringTransactions={recurringTransactions}
 			onChange={onPlannedChange}
 		/>
 	);
@@ -967,6 +999,7 @@ const PlannedWizardStep = ({
 	selectedCategory,
 	categoryOptions,
 	accounts,
+	recurringTransactions,
 	onChange,
 }: {
 	step: number;
@@ -974,6 +1007,7 @@ const PlannedWizardStep = ({
 	selectedCategory?: { subcategories: { value: string; label: string }[] };
 	categoryOptions: { value: string; label: string }[];
 	accounts: { id?: string; name: string }[];
+	recurringTransactions: { id?: string; title: string; mode?: string }[];
 	onChange: (field: keyof PlannedFormState, value: string) => void;
 }) => {
 	if (step === 1) {
@@ -1115,6 +1149,15 @@ const PlannedWizardStep = ({
 			<Field label="Notes">
 				<Textarea value={form.notes} onChange={(event) => onChange('notes', event.target.value)} />
 			</Field>
+			<Field label="Already covered by a recurring commitment">
+				<Select value={form.coveredByRecurringId} onValueChange={(value) => onChange('coveredByRecurringId', value)}>
+					<SelectTrigger><SelectValue /></SelectTrigger>
+					<SelectContent><SelectItem value="__none__">No link</SelectItem>
+						{recurringTransactions.filter((item) => item.id && item.mode === 'scheduled').map((item) =>
+							<SelectItem key={item.id} value={item.id!}>{item.title}</SelectItem>)}</SelectContent>
+				</Select>
+				<p className="text-xs text-muted-foreground">The linked recurring commitment covers this plan in forecasts.</p>
+			</Field>
 		</div>
 	);
 };
@@ -1174,6 +1217,9 @@ const PaymentWizardStep = ({
 						onChange={(event) => onChange('expectedPaymentAmount', event.target.value)}
 					/>
 				</Field>
+				<Field label="Official settlement quote (optional)"><Input type="number" min="0.01" step="0.01" value={form.settlementQuoteAmount} onChange={(event) => onChange('settlementQuoteAmount', event.target.value)} /></Field>
+				<Field label="Settlement fees"><Input type="number" min="0" step="0.01" value={form.settlementFees} onChange={(event) => onChange('settlementFees', event.target.value)} /></Field>
+				<Field label="Quote valid until"><Input type="date" value={form.settlementQuoteValidUntil} onChange={(event) => onChange('settlementQuoteValidUntil', event.target.value)} /></Field>
 				<Field label="Status">
 					<Select
 						value={form.status}
@@ -1579,8 +1625,14 @@ const PaymentPlansList: React.FC<PaymentPlansListProps> = ({
 									/>
 								</div>
 								<p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-									{formatCurrency(remaining)} remaining · {paymentsRemaining ?? 'N/A'} payments left
+									{formatCurrency(remaining)} scheduled total remaining · {paymentsRemaining ?? 'N/A'} payments left
 								</p>
+								{plan.settlementQuoteAmount && plan.settlementQuoteValidUntil && (
+									<p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+										{plan.settlementQuoteValidUntil < todayDateKey() ? 'Settlement quote expired' :
+											`Official quote plus fees: ${formatCurrency(plan.settlementQuoteAmount + (plan.settlementFees ?? 0))} · scheduled total minus quote: ${formatCurrency(remaining - plan.settlementQuoteAmount - (plan.settlementFees ?? 0))} · valid until ${plan.settlementQuoteValidUntil}`}
+									</p>
+								)}
 							</div>
 
 							<div className="mt-3 flex flex-wrap gap-2">

@@ -24,6 +24,7 @@ import {
 	normalizeRequiredText,
 	TEXT_LIMITS,
 } from '../validation';
+import { parseLocalDateKey } from '../utils/date';
 
 const sanitizeRecurringPayload = (
 	payload: Partial<RecurringTransaction>,
@@ -90,6 +91,26 @@ const sanitizeRecurringPayload = (
 			throw new Error('Expected date must be a day between 1 and 31.');
 		}
 	}
+	for (const field of ['startDate', 'endDate', 'futureAmountDate'] as const) {
+		if (Object.prototype.hasOwnProperty.call(payload, field)) {
+			const value = payload[field];
+			if (value === undefined || value === '') {
+				if (allowFieldDelete) sanitized[field] = deleteField();
+			} else if (parseLocalDateKey(value)) sanitized[field] = value;
+			else throw new Error(`${field} must be a valid date.`);
+		}
+	}
+	if (Object.prototype.hasOwnProperty.call(payload, 'futureAmount')) {
+		if (payload.futureAmount === undefined) {
+			if (allowFieldDelete) sanitized.futureAmount = deleteField();
+		} else sanitized.futureAmount = assertPositiveMoney(payload.futureAmount, 'Future amount');
+	}
+	if (payload.startDate && payload.endDate && payload.endDate < payload.startDate) {
+		throw new Error('End date must be on or after start date.');
+	}
+	if (Boolean(payload.futureAmount) !== Boolean(payload.futureAmountDate)) {
+		throw new Error('Future amount and effective date must be provided together.');
+	}
 	if (payload.displayOrder !== undefined) {
 		if (!Number.isInteger(payload.displayOrder) || payload.displayOrder < 0) {
 			throw new Error('Recurring transaction order must be a non-negative integer.');
@@ -134,6 +155,7 @@ const sanitizeRecurringPayload = (
 export const useRecurringTransactions = () => {
 	const [recurringTransactions, setRecurringTransactions] = useState<RecurringTransaction[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState<string | null>(null);
 	const { user, authReady } = useAuthUser();
 
 	useEffect(() => {
@@ -141,10 +163,12 @@ export const useRecurringTransactions = () => {
 		if (!user) {
 			setRecurringTransactions([]);
 			setLoading(false);
+			setError(null);
 			return;
 		}
 
 		setLoading(true);
+		setError(null);
 		const col = collection(db, 'users', user.uid, 'recurringTransactions');
 		const q = query(col);
 
@@ -157,9 +181,11 @@ export const useRecurringTransactions = () => {
 				}));
 				setRecurringTransactions(normalizeRecurringTransactions(fetched));
 				setLoading(false);
+				setError(null);
 			},
 			(error) => {
 				console.error('Error fetching recurring transactions:', error);
+				setError('Recurring commitments could not be loaded.');
 				setLoading(false);
 			}
 		);
@@ -218,5 +244,6 @@ export const useRecurringTransactions = () => {
 		updateRecurringTransaction,
 		reorderRecurringTransactions,
 		loading,
+		error,
 	};
 };

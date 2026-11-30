@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { useTransactions } from '@cash-flow/shared/hooks/useTransactions';
 import { auth } from '@cash-flow/shared/services/firebase';
 import { apiService } from '@cash-flow/shared/services/api';
+import { getDoc } from 'firebase/firestore';
 
 const mockUseAuthUser = jest.fn();
 
@@ -55,6 +56,7 @@ jest.mock('firebase/firestore', () => ({
 	doc: (...args: unknown[]) => mockDoc(...args),
 	onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
 	getDocs: jest.fn(),
+	getDoc: jest.fn(),
 	limit: jest.fn((value: number) => value),
 	orderBy: jest.fn((...args: unknown[]) => args),
 	query: jest.fn((collectionRef: unknown) => collectionRef),
@@ -119,6 +121,39 @@ describe('useTransactions', () => {
 				}),
 			]);
 		});
+	});
+
+	it('removes a deleted first-page transaction on the next snapshot', async () => {
+		let nextSnapshot: ((snapshot: unknown) => void) | undefined;
+		mockOnSnapshot.mockImplementation((_queryRef: unknown, next: (snapshot: unknown) => void) => {
+			nextSnapshot = next;
+			next({ docs: [{ id: 'transaction-1', data: () => ({ accountId: 'account-1',
+				title: 'Groceries', amount: 250, type: 'expense', category: 'food' }) }] });
+			return jest.fn();
+		});
+		const { result } = renderHook(() => useTransactions());
+		await waitFor(() => expect(result.current.transactions).toHaveLength(1));
+		act(() => nextSnapshot?.({ docs: [] }));
+		await waitFor(() => expect(result.current.transactions).toEqual([]));
+	});
+
+	it('preserves a transaction shifted beyond a full first page', async () => {
+		let nextSnapshot: ((snapshot: unknown) => void) | undefined;
+		const documentFor = (id: string) => ({ id, data: () => ({ accountId: 'account-1',
+			title: id, amount: 1, type: 'expense', category: 'food' }) });
+		const first = Array.from({ length: 500 }, (_, index) => documentFor(`transaction-${index}`));
+		mockOnSnapshot.mockImplementation((_queryRef: unknown, next: (snapshot: unknown) => void) => {
+			nextSnapshot = next;
+			next({ docs: first });
+			return jest.fn();
+		});
+		(getDoc as jest.Mock).mockResolvedValue({ exists: () => true });
+		const { result } = renderHook(() => useTransactions());
+		await waitFor(() => expect(result.current.transactions).toHaveLength(500));
+		act(() => nextSnapshot?.({ docs: [documentFor('new'), ...first.slice(0, 499)] }));
+		await waitFor(() => expect(result.current.transactions).toHaveLength(501));
+		expect(result.current.transactions.some((transaction) => transaction.id === 'transaction-499')).toBe(true);
+		expect(getDoc).toHaveBeenCalled();
 	});
 
 	it('requires a category before adding income or expense transactions', async () => {

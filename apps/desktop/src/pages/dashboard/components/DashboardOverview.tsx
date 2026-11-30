@@ -6,7 +6,6 @@ import {
 } from '@cash-flow/shared/recurring/dueRecurringDrafts';
 import { useMainAccountPreference } from '@cash-flow/shared/accounts/mainAccountPreference';
 import { calculateNetWorth } from '@cash-flow/shared/accounts/AccountModel';
-import { calculateAvailableBalance } from '@cash-flow/shared/accounts/AccountModel';
 import { useAccountsContext } from '@/domains/accounts/context/AccountsContext';
 import { useCategoriesContext } from '@/domains/categories/context/CategoriesContext';
 import { usePlanningContext } from '@/domains/planning/context/PlanningContext';
@@ -36,6 +35,7 @@ import { SensitiveText, SensitiveValue } from '@/app/privacy/SensitiveValue';
 import { formatCurrency } from '@/utils/formatCurrency';
 import { cardSurface, sectionLabel } from '@/styles/marketingStyles';
 import { cn } from '@/lib/utils';
+import { usePaydayForecast } from '@/domains/planning/hooks/usePaydayForecast';
 
 interface DashboardOverviewProps {
 	onOpenHistory: () => void;
@@ -56,20 +56,18 @@ const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 	onSelectTransaction,
 	onEditRecurringDraft,
 }) => {
-	const { transactions, recurringTransactions, addTransaction } = useTransactionsContext();
-	const { accounts } = useAccountsContext();
+	const { transactions, recurringTransactions, addTransaction, error: transactionsError } = useTransactionsContext();
+	const { accounts, error: accountsError } = useAccountsContext();
 	const { getCategoryPathLabel } = useCategoriesContext();
 	const { getRemainingPlannedExpenses, getCurrentMonthKey } = usePlanningContext();
 	const { toast } = useToast();
 	const { mainAccountId } = useMainAccountPreference();
+	const { forecast: paydayForecast, loading: paydayLoading, error: paydayError } = usePaydayForecast();
 	const [confirmingDraftId, setConfirmingDraftId] = useState<string | null>(null);
 	const [selectedRecurringDraft, setSelectedRecurringDraft] =
 		useState<DueRecurringDraft | null>(null);
 	const netWorth = useMemo(() => calculateNetWorth(accounts).netWorth, [accounts]);
-	const availableBalance = useMemo(
-		() => calculateAvailableBalance(accounts),
-		[accounts]
-	);
+	const availableBalance = paydayForecast.liquidCash;
 	const currentMonth = getCurrentMonthKey();
 	const dashboardSummary = useMemo(
 		() => calculateDashboardSummary(transactions, accounts, new Date()),
@@ -115,7 +113,7 @@ const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 				type: transactionType,
 				accountId,
 				title: recurringTransaction.title,
-				amount: recurringTransaction.amount,
+				amount: draft.amount,
 				category: recurringTransaction.category,
 				subcategory: recurringTransaction.subcategory,
 				description: recurringTransaction.description,
@@ -176,30 +174,38 @@ const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 				</MotionReveal>
 				<MotionReveal delay={0.04}>
 					<section className="space-y-3">
+						{transactionsError && <p role="alert" className="rounded-xl border border-destructive/40 p-3 text-sm text-destructive">{transactionsError} Spending and upcoming totals may be incomplete.</p>}
 						<p className={cn('text-sm font-medium text-gray-500 dark:text-gray-400')}>
-							Available
+								Liquid cash
 						</p>
 						<div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-							<Currency
-								amount={availableBalance}
-								className="text-4xl font-semibold tracking-tight text-gray-950 dark:text-white sm:text-5xl"
-								tone={availableBalance >= 0 ? 'balance-positive' : 'balance-negative'}
-							/>
-							<p className="pb-1 text-sm text-gray-500 dark:text-gray-400">
+								{accountsError ? <p role="alert" className="text-sm text-destructive">{accountsError}</p> : <Currency
+									amount={availableBalance}
+									className="text-4xl font-semibold tracking-tight text-gray-950 dark:text-white sm:text-5xl"
+									tone={availableBalance >= 0 ? 'balance-positive' : 'balance-negative'}
+									/>}
+							{!accountsError && <p className="pb-1 text-sm text-gray-500 dark:text-gray-400">
 								Net worth{' '}
 								<Currency amount={netWorth} className="text-sm font-medium" />
-							</p>
+							</p>}
 						</div>
-						<div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2 sm:max-w-xl">
+						<div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
+							<button type="button" onClick={onOpenPlanning} className={cn(cardSurface, 'px-4 py-3 text-left')}>
+								<p className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">Safe to spend</p>
+								{paydayLoading || paydayError ? <p className="mt-1 text-sm text-muted-foreground">{paydayError ?? 'Calculating…'}</p> : paydayForecast.projection ?
+									<Currency amount={paydayForecast.projection.safeToSpend} className="mt-1 text-lg font-semibold" /> :
+									<p className="mt-1 text-sm text-blue-600">Set up payday plan</p>}
+								{paydayForecast.warnings.length > 0 && <p className="mt-1 text-xs text-amber-700">Estimate needs review</p>}
+							</button>
 							<div className={cn(cardSurface, 'px-4 py-3')}>
 								<p className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
 									Spent this month
 								</p>
-								<Currency
+									{transactionsError ? <p className="mt-1 text-sm">Unavailable</p> : <Currency
 									amount={dashboardSummary.expense}
 									tone="expense"
 									className="mt-1 text-lg font-semibold"
-								/>
+								/>}
 							</div>
 							<div className={cn(cardSurface, 'px-4 py-3')}>
 								<p className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
@@ -256,7 +262,7 @@ const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 													</button>
 													<div className="flex items-center gap-3">
 														<SensitiveValue widthClassName="w-20">
-															{formatCurrency(recurringTransaction.amount)}
+															{formatCurrency(draft.amount)}
 														</SensitiveValue>
 														<Button
 															type="button"
@@ -310,7 +316,7 @@ const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 								onOpenHistory={onOpenHistory}
 								limit={5}
 								className="h-full min-h-[320px] flex-1"
-							/>
+								/>
 						</section>
 					</div>
 				</MotionReveal>
@@ -346,7 +352,7 @@ const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 							</p>
 							<p className="mt-1 text-gray-500 dark:text-gray-400">
 								<Currency
-									amount={selectedRecurringDraft.recurringTransaction.amount}
+					amount={selectedRecurringDraft.amount}
 									tone={
 										selectedRecurringDraft.recurringTransaction.type === 'income'
 											? 'balance-positive'

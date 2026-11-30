@@ -367,6 +367,7 @@ const DashboardContent: React.FC = () => {
 							recurringTransaction={editingRecurringDraft?.recurringTransaction}
 							recurringOccurrenceDate={editingRecurringDraft?.occurrenceDate}
 							recurringOccurrenceDateKey={editingRecurringDraft?.occurrenceDateKey}
+							recurringAmount={editingRecurringDraft?.amount}
 							onClose={handleCloseForm}
 							onSuccess={(message) =>
 								toast({

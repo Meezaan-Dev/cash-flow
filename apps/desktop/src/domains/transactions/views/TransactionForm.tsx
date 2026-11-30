@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FiRefreshCw } from 'react-icons/fi';
 import { getRecurringOccurrenceDateKey, type RecurringTransaction } from '@cash-flow/shared';
+import { toLocalDateKey } from '@cash-flow/shared/utils/date';
 import { useMainAccountPreference } from '@cash-flow/shared/accounts/mainAccountPreference';
 import { mergeCategoryOptions } from '@cash-flow/shared/categories/categories';
 import { getAppErrorMessage } from '@cash-flow/shared/errors';
@@ -24,13 +25,14 @@ interface TransactionFormProps {
 	recurringTransaction?: RecurringTransaction;
 	recurringOccurrenceDate?: Date;
 	recurringOccurrenceDateKey?: string;
+	recurringAmount?: number;
 }
 
-const todayKey = () => new Date().toISOString().slice(0, 10);
+const todayKey = () => toLocalDateKey(new Date());
 
 const getDateInputValue = (value: Transaction['date']): string => {
 	const parsed = parseDbDateOrNull(value);
-	return parsed ? parsed.toISOString().slice(0, 10) : '';
+	return parsed ? toLocalDateKey(parsed) : '';
 };
 
 const TransactionForm: React.FC<TransactionFormProps> = ({
@@ -40,6 +42,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
 	recurringTransaction: initialRecurringTransaction,
 	recurringOccurrenceDate,
 	recurringOccurrenceDateKey,
+	recurringAmount,
 }) => {
 	const { addTransaction, addTransfer, updateTransaction, recurringTransactions } = useTransactionsContext();
 	const { accounts } = useAccountsContext();
@@ -92,13 +95,13 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
 		}
 		if (initialRecurringTransaction) {
 			setTitle(initialRecurringTransaction.title);
-			setAmount(String(initialRecurringTransaction.amount));
+			setAmount(String(recurringAmount ?? initialRecurringTransaction.amount));
 			setType(initialRecurringTransaction.type === 'income' ? 'income' : 'expense');
 			setAccountId(initialRecurringTransaction.accountId || defaultAccountId);
 			setCategory(initialRecurringTransaction.category);
 			setSubcategory(initialRecurringTransaction.subcategory ?? '');
 			setDescription(initialRecurringTransaction.description ?? '');
-			setDate((recurringOccurrenceDate ?? new Date()).toISOString().slice(0, 10));
+			setDate(toLocalDateKey(recurringOccurrenceDate ?? new Date()));
 			setSelectedRecurringId(initialRecurringTransaction.id ?? null);
 			return;
 		}
@@ -113,7 +116,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
 		setDescription('');
 		setDate(todayKey());
 		setSelectedRecurringId(null);
-	}, [defaultAccountId, initialRecurringTransaction, recurringOccurrenceDate, transaction]);
+	}, [defaultAccountId, initialRecurringTransaction, recurringOccurrenceDate, recurringAmount, transaction]);
 
 	useEffect(() => {
 		if (!selectedRecurringId || transaction || selectedRecurringId === initialRecurringTransaction?.id) return;

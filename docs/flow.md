@@ -204,7 +204,7 @@ ThemeProvider
 ```text
 TransactionForm or mobisite form
   -> TransactionsContext.addTransaction(...) or useTransactions.addTransaction(...)
-  -> Firestore writeBatch:
+  -> Cloud Function ledger transaction:
        create users/{uid}/transactions/{id}
        increment the selected account balance
   -> onSnapshot updates subscribed views
@@ -217,7 +217,7 @@ Income increments the account balance. Expenses decrement it. Transaction creati
 ```text
 TransferForm
   -> useTransactions.addTransfer(...)
-  -> Firestore writeBatch:
+  -> Cloud Function ledger transaction:
        create linked transfer-out transaction
        create linked transfer-in transaction
        decrement source account
@@ -241,8 +241,8 @@ Budget matching uses expense transactions, date range or rolling cycle, category
 ```text
 PlanningView
   -> users/{uid}/plannedExpenses and users/{uid}/paymentPlans
-  -> Dashboard projection:
-       current available balance - current-month planned expenses
+  -> Plan payday/annual/affordability calculations:
+       liquid cash + expected income - dated commitments - budget allowances - savings target
 ```
 
 Planned expenses never update account balances. Converting a planned expense first creates a normal expense transaction through the existing transaction write path, then marks the planned expense as `purchased` with the resulting `transactionId`.
@@ -279,4 +279,4 @@ Privacy mode is a client-side display state that masks sensitive values in suppo
 | Delete transfer pair | Reverse both linked transfer balance updates |
 | Update balance | Confirm and create one income or expense adjustment transaction for the difference |
 
-All transaction balance writes use Firestore `writeBatch` and `increment()` so account totals do not depend on read-modify-write races.
+All transaction balance writes use server-side Firestore transactions and `increment()`. The browser cannot directly change account balances. Forecasts do not write transactions.

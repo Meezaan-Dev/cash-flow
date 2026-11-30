@@ -40,7 +40,7 @@ import { useToast } from '@/components/app/ui/use-toast';
 
 const AccountsList: React.FC = () => {
 	const navigate = useNavigate();
-	const { accounts, deleteAccount, calculateAvailableBalance, calculateNetWorth } =
+	const { accounts, deleteAccount, calculateAvailableBalance, calculateNetWorth, loading, error } =
 		useAccountsContext();
 	const { toast } = useToast();
 
@@ -98,7 +98,7 @@ const AccountsList: React.FC = () => {
 
 	const statCards = [
 		{
-			label: 'Available to Spend',
+			label: 'Liquid Cash',
 			amount: availableBalance,
 			tone: availableBalance >= 0 ? 'balance-positive' : 'balance-negative',
 		},
@@ -154,7 +154,9 @@ const AccountsList: React.FC = () => {
 					className="mb-6"
 				/>
 
-				<SummaryCardGrid className="mb-8">
+				{error && <p role="alert" className="mb-5 text-sm text-destructive">{error}</p>}
+				{loading && <p aria-busy="true" className="mb-5 text-sm">Loading accounts…</p>}
+				{!loading && !error && <SummaryCardGrid className="mb-8">
 					{statCards.map((stat, index) => (
 						<MotionReveal key={stat.label} delay={index * 0.06}>
 							<SummaryCard
@@ -164,9 +166,9 @@ const AccountsList: React.FC = () => {
 							/>
 						</MotionReveal>
 					))}
-				</SummaryCardGrid>
+				</SummaryCardGrid>}
 
-				{accounts.length === 0 ? (
+				{loading || error ? null : accounts.length === 0 ? (
 					<EmptyState
 						title="No accounts yet"
 						description="Add your first account to start tracking balances."

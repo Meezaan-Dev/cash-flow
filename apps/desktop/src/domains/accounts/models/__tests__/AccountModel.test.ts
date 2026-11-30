@@ -1,5 +1,6 @@
 import {
-	calculateAvailableBalance,
+	calculateLiquidCash,
+	calculateCreditCapacity,
 	calculateNetWorth,
 	getAccountAvailableBalance,
 	getAccountLiability,
@@ -50,7 +51,7 @@ describe('AccountModel', () => {
 		expect(getAccountLiability(account)).toBe(100);
 	});
 
-	it('includes credit limits in available balance but excludes them from net worth', () => {
+	it('keeps liquid cash separate from credit capacity and net worth', () => {
 		const accounts = [
 			makeAccount({ id: 'debit', balance: 1000 }),
 			makeAccount({
@@ -62,7 +63,8 @@ describe('AccountModel', () => {
 			makeAccount({ id: 'negative-credit', type: 'credit', balance: -100 }),
 		];
 
-		expect(calculateAvailableBalance(accounts)).toBe(4700);
+		expect(calculateLiquidCash(accounts)).toBe(1000);
+		expect(calculateCreditCapacity(accounts)).toBe(3800);
 		expect(calculateNetWorth(accounts)).toEqual({
 			assets: 4500,
 			liabilities: 100,

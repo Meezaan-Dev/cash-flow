@@ -19,6 +19,18 @@ export const parseDbDateOrNull = (dateInput: unknown): Date | null => {
 	return null;
 };
 
+export const toLocalDateKey = (date: Date): string =>
+	`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+export const toLocalMonthKey = (date: Date): string => toLocalDateKey(date).slice(0, 7);
+
+export const parseLocalDateKey = (key: string): Date | null => {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
+	const [year, month, day] = key.split('-').map(Number);
+	const date = new Date(year, month - 1, day, 12);
+	return toLocalDateKey(date) === key ? date : null;
+};
+
 export const parseDbDate = (dateInput: unknown): Date => {
 	return parseDbDateOrNull(dateInput) ?? new Date();
 };
