@@ -6,6 +6,7 @@ import {
 	query,
 	onSnapshot,
 	getDocs,
+	getDoc,
 	limit,
 	orderBy,
 	startAfter,
@@ -60,25 +61,31 @@ export const useTransactions = () => {
 	const { user, authReady } = useAuthUser();
 	const [transactions, setTransactions] = useState<Transaction[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState<string | null>(null);
 	const [loadingMore, setLoadingMore] = useState(false);
 	const [hasMore, setHasMore] = useState(true);
 	const loadingMoreRef = useRef(false);
 	const hasMoreRef = useRef(true);
 	const lastDocumentRef = useRef<unknown>(null);
+	const firstPageIdsRef = useRef<Set<string>>(new Set());
 
 	useEffect(() => {
 		if (!authReady) return;
 		lastDocumentRef.current = null;
+		firstPageIdsRef.current = new Set();
 		hasMoreRef.current = true;
 		loadingMoreRef.current = false;
 		setHasMore(true);
 		if (!user) {
 			setTransactions([]);
+			setError(null);
 			setLoading(false);
 			return;
 		}
 
 		setLoading(true);
+		setError(null);
+		setTransactions([]);
 		const txCol = collection(db, 'users', user.uid, 'transactions');
 		const q = query(txCol, orderBy('createdAt', 'desc'), limit(500));
 
@@ -90,13 +97,35 @@ export const useTransactions = () => {
 			const nextHasMore = snapshot.docs.length === 500;
 			hasMoreRef.current = nextHasMore;
 			setHasMore(nextHasMore);
+			const previousFirstPageIds = firstPageIdsRef.current;
+			const fetchedIds = new Set(fetched.map((transaction) => transaction.id).filter((id): id is string => Boolean(id)));
+			const missingIds = [...previousFirstPageIds].filter((id) => !fetchedIds.has(id));
+			firstPageIdsRef.current = fetchedIds;
 			setTransactions((current) => {
-				const fetchedIds = new Set(fetched.map((transaction) => transaction.id));
-				return [...fetched, ...current.filter((transaction) => !fetchedIds.has(transaction.id))];
+				return [
+					...fetched,
+					...current.filter((transaction) => transaction.id && !fetchedIds.has(transaction.id) &&
+						(nextHasMore || !previousFirstPageIds.has(transaction.id))),
+				];
 			});
+			if (nextHasMore && missingIds.length) {
+				void Promise.all(missingIds.map(async (id) => {
+					try {
+						const existing = await getDoc(doc(db, 'users', user.uid, 'transactions', id));
+						if (!existing.exists()) {
+							setTransactions((current) => current.filter((transaction) =>
+								transaction.id !== id || firstPageIdsRef.current.has(id)));
+						}
+					} catch {
+						setError('Some older transactions could not be verified.');
+					}
+				}));
+			}
 			setLoading(false);
+			setError(null);
 		}, (error) => {
 			console.error('Error fetching transactions:', error);
+			setError('Transactions could not be loaded.');
 			setLoading(false);
 		});
 
@@ -327,7 +356,11 @@ export const useTransactions = () => {
 		if (!user) throw new Error('User not authenticated');
 		try {
 			const transactionId = normalizeRequiredText(id, 'Transaction ID', TEXT_LIMITS.documentId);
+				const transferId = transactions.find((transaction) => transaction.id === transactionId)?.transferId;
 			await apiService.deleteTransaction(transactionId);
+				setTransactions((current) => current.filter((transaction) =>
+					transaction.id !== transactionId && (!transferId || transaction.transferId !== transferId)
+				));
 		} catch (error) {
 			console.error('Error deleting transaction:', error);
 			throw error;
@@ -360,5 +393,6 @@ export const useTransactions = () => {
 		hasMoreTransactions: hasMore,
 		loadingMoreTransactions: loadingMore,
 		loading,
+		error,
 	};
 };

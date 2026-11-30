@@ -126,4 +126,40 @@ describeIfEmulator('Firestore rules ledger boundary', () => {
 			})
 		);
 	});
+
+	it('scopes finance settings, goals, and checklist decisions to the owner', async () => {
+		await assertSucceeds(setDoc(doc(authedDb('alice'), 'users/alice/financeSettings/default'), {
+			userId: 'alice', paydayDay: 24, minimumBuffer: 500, monthlySavings: 100,
+			spendableSavingsAccountIds: [], staleAfterDays: 7,
+		}));
+		await assertSucceeds(setDoc(doc(authedDb('alice'), 'users/alice/savingsGoals/goal-1'), {
+			userId: 'alice', name: 'Emergency fund', accountId: 'savings',
+			targetAmount: 1000, allocatedAmount: 250,
+		}));
+		await assertSucceeds(setDoc(doc(authedDb('alice'), 'users/alice/planningPrompts/travel'), {
+			userId: 'alice', decision: 'irrelevant',
+		}));
+		await assertFails(getDoc(doc(authedDb('bob'), 'users/alice/savingsGoals/goal-1')));
+		await assertFails(setDoc(doc(authedDb('bob'), 'users/alice/planningPrompts/travel'), {
+			userId: 'bob', decision: 'covered',
+		}));
+	});
+
+	it('validates effective recurring changes and settlement quotes', async () => {
+		await assertSucceeds(setDoc(doc(authedDb('alice'), 'users/alice/recurringTransactions/salary'), {
+			userId: 'alice', title: 'Salary', amount: 1000, type: 'income', category: 'salary',
+			mode: 'scheduled', frequency: 'monthly', expectedDate: 24,
+			futureAmount: 1200, futureAmountDate: '2027-01-24', createdAt: serverTimestamp(),
+		}));
+		await assertFails(setDoc(doc(authedDb('alice'), 'users/alice/recurringTransactions/bad'), {
+			userId: 'alice', title: 'Salary', amount: 1000, type: 'income', category: 'salary',
+			mode: 'scheduled', frequency: 'monthly', expectedDate: 24,
+			futureAmount: 1200, createdAt: serverTimestamp(),
+		}));
+		await assertSucceeds(setDoc(doc(authedDb('alice'), 'users/alice/paymentPlans/plan-1'), {
+			userId: 'alice', itemName: 'Bike', originalTotal: 2000, basePaidAmount: 0,
+			linkedTransactionIds: [], status: 'active', createdAt: serverTimestamp(),
+			settlementQuoteAmount: 1500, settlementFees: 50, settlementQuoteValidUntil: '2027-01-31',
+		}));
+	});
 });

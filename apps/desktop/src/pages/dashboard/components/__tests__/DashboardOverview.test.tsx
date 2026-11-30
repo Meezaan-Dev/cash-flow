@@ -3,6 +3,14 @@ import DashboardOverview from '@/pages/dashboard/components/DashboardOverview';
 import { PrivacyModeProvider } from '@/app/privacy/PrivacyModeContext';
 import PrivacyModeButton from '@/pages/dashboard/components/PrivacyModeButton';
 
+jest.mock('@/domains/planning/hooks/usePaydayForecast', () => ({
+	usePaydayForecast: () => ({
+		forecast: { configured: false, warnings: [], liquidCash: 0, creditCapacity: 0, accountNetWorth: 0 },
+		loading: false,
+		error: null,
+	}),
+}));
+
 const mockAddTransaction = jest.fn();
 const mockAddTransfer = jest.fn();
 const mockOnOpenHistory = jest.fn();
@@ -295,7 +303,7 @@ describe('DashboardOverview', () => {
 
 		expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
 		expect(screen.getAllByText(/Net worth/i).length).toBeGreaterThan(0);
-		expect(screen.getAllByText('Available').length).toBeGreaterThan(0);
+		expect(screen.getAllByText('Liquid cash').length).toBeGreaterThan(0);
 		expect(screen.getByText('Spent this month')).toBeInTheDocument();
 		expect(screen.getAllByText('Coming up').length).toBeGreaterThan(0);
 		expect(screen.getByText('New shoes')).toBeInTheDocument();

@@ -31,6 +31,7 @@ date?: Date;
 interface TransactionsContextValue {
 transactions: Transaction[];
 loading: boolean;
+error: string | null;
 addTransaction: (data: AddTransactionData) => Promise<string>;
 addTransfer: (data: AddTransferData) => Promise<void>;
 updateTransaction: (id: string, updates: Partial<Transaction>) => Promise<void>;
@@ -62,6 +63,7 @@ groupByCategory: () => Record<string, Transaction[]>;
 sortByDateDesc: () => Transaction[];
 recurringTransactions: RecurringTransaction[];
 recurringTransactionsLoading: boolean;
+recurringTransactionsError: string | null;
 addRecurringTransaction: (transaction: Omit<RecurringTransaction, 'id' | 'createdAt' | 'userId'>) => Promise<void>;
 updateRecurringTransaction: (id: string, updates: Partial<RecurringTransaction>) => Promise<void>;
 deleteRecurringTransaction: (id: string) => Promise<void>;
@@ -80,6 +82,7 @@ value={{
 ...transactionsController,
 ...recurringTransactionsController,
 recurringTransactionsLoading: recurringTransactionsController.loading,
+recurringTransactionsError: recurringTransactionsController.error,
 }}
 >
 {children}

@@ -216,7 +216,7 @@ const UpcomingRecurringPreview: React.FC<UpcomingRecurringPreviewProps> = ({
 									</>
 								) : ''}
 								<Currency
-									amount={selectedDraft.recurringTransaction.amount}
+									amount={selectedDraft.amount}
 									tone={
 										selectedTransactionType === 'income'
 											? 'balance-positive'

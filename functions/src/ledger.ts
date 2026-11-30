@@ -1,5 +1,5 @@
 import * as functions from 'firebase-functions';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { db, FieldValue, Timestamp } from './firebase';
 import { getRequestId, requirePostUser, sendError, setCorsHeaders } from './http';
 
@@ -123,6 +123,9 @@ function positiveMoney(value: unknown, field = 'Amount'): number {
 	if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > MAX_MONEY) {
 		throw new Error(`${field} must be greater than zero.`);
 	}
+	if (Math.abs(value * 100 - Math.round(value * 100)) >= 1e-7) {
+		throw new Error(`${field} must have no more than two decimal places.`);
+	}
 	return value;
 }
 
@@ -144,6 +147,9 @@ function normalizeAddTransaction(body: AddTransactionBody): Required<Pick<AddTra
 		throw new Error('Transaction type must be income or expense.');
 	}
 	const recurringOccurrenceDate = optionalText(body.recurringOccurrenceDate, 'Recurring occurrence date', 10);
+	if (Boolean(body.recurringTransactionId) !== Boolean(recurringOccurrenceDate)) {
+		throw new Error('Recurring ID and occurrence date must be provided together.');
+	}
 	if (recurringOccurrenceDate && !/^\d{4}-\d{2}-\d{2}$/.test(recurringOccurrenceDate)) {
 		throw new Error('Recurring occurrence date is invalid.');
 	}
@@ -219,11 +225,14 @@ function dataFromTransactionSnap(
 
 export async function addLedgerTransaction(uid: string, body: AddTransactionBody): Promise<string> {
 	const input = normalizeAddTransaction(body);
-	const transactionId = transactionsRef(uid).doc().id;
+	const transactionId = input.recurringTransactionId && input.recurringOccurrenceDate
+		? `recurring_${createHash('sha256').update(`${input.recurringTransactionId}:${input.recurringOccurrenceDate}`).digest('hex')}`
+		: transactionsRef(uid).doc().id;
 	await db.runTransaction(async (transaction) => {
 		await assertLedgerWritable(transaction, uid);
 		const accountRef = await assertAccountExists(transaction, uid, input.accountId);
 		const txRef = transactionsRef(uid).doc(transactionId);
+		if (input.recurringTransactionId && (await transaction.get(txRef)).exists) return;
 		const now = Timestamp.now();
 		transaction.set(txRef, {
 			userId: uid,

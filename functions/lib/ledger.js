@@ -62,6 +62,9 @@ function positiveMoney(value, field = 'Amount') {
     if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > MAX_MONEY) {
         throw new Error(`${field} must be greater than zero.`);
     }
+    if (Math.abs(value * 100 - Math.round(value * 100)) >= 1e-7) {
+        throw new Error(`${field} must have no more than two decimal places.`);
+    }
     return value;
 }
 function optionalDate(value) {
@@ -82,6 +85,9 @@ function normalizeAddTransaction(body) {
         throw new Error('Transaction type must be income or expense.');
     }
     const recurringOccurrenceDate = optionalText(body.recurringOccurrenceDate, 'Recurring occurrence date', 10);
+    if (Boolean(body.recurringTransactionId) !== Boolean(recurringOccurrenceDate)) {
+        throw new Error('Recurring ID and occurrence date must be provided together.');
+    }
     if (recurringOccurrenceDate && !/^\d{4}-\d{2}-\d{2}$/.test(recurringOccurrenceDate)) {
         throw new Error('Recurring occurrence date is invalid.');
     }
@@ -142,11 +148,15 @@ function dataFromTransactionSnap(snapshot) {
 }
 async function addLedgerTransaction(uid, body) {
     const input = normalizeAddTransaction(body);
-    const transactionId = transactionsRef(uid).doc().id;
+    const transactionId = input.recurringTransactionId && input.recurringOccurrenceDate
+        ? `recurring_${(0, crypto_1.createHash)('sha256').update(`${input.recurringTransactionId}:${input.recurringOccurrenceDate}`).digest('hex')}`
+        : transactionsRef(uid).doc().id;
     await firebase_1.db.runTransaction(async (transaction) => {
         await assertLedgerWritable(transaction, uid);
         const accountRef = await assertAccountExists(transaction, uid, input.accountId);
         const txRef = transactionsRef(uid).doc(transactionId);
+        if (input.recurringTransactionId && (await transaction.get(txRef)).exists)
+            return;
         const now = firebase_1.Timestamp.now();
         transaction.set(txRef, Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ userId: uid, accountId: input.accountId, title: input.title, amount: input.amount, type: input.type, category: input.category }, (input.subcategory ? { subcategory: input.subcategory } : {})), (input.description ? { description: input.description } : {})), (input.date ? { date: input.date } : {})), (input.recurringTransactionId ? { recurringTransactionId: input.recurringTransactionId } : {})), (input.recurringOccurrenceDate ? { recurringOccurrenceDate: input.recurringOccurrenceDate } : {})), { createdAt: now }));
         transaction.update(accountRef, { balance: firebase_1.FieldValue.increment(ordinaryDelta(input.type, input.amount)) });

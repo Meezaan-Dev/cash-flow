@@ -1,3 +1,5 @@
+import { hasCentPrecision } from './utils/money';
+
 const MAX_MONEY_VALUE = 1_000_000_000_000;
 
 export const TEXT_LIMITS = {
@@ -53,6 +55,9 @@ export const assertFiniteMoney = (value: unknown, label: string): number => {
 	}
 	if (Math.abs(value) > MAX_MONEY_VALUE) {
 		throw new Error(`${label} is too large.`);
+	}
+	if (!hasCentPrecision(value)) {
+		throw new Error(`${label} must have no more than two decimal places.`);
 	}
 	return value;
 };

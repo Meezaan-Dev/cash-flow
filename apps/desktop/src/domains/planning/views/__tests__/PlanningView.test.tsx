@@ -4,6 +4,10 @@ import type React from 'react';
 import { createSelectMock } from '@/utils/test-utils/selectMock';
 import PlanningView from '@/domains/planning/views/PlanningView';
 
+jest.mock('@/domains/planning/views/PaydayPlanTab', () => () => <div>Payday plan</div>);
+jest.mock('@/domains/planning/views/AffordabilityTab', () => () => <div>Affordability assessment</div>);
+jest.mock('@/domains/planning/views/AnnualReviewTab', () => () => <div>Annual review</div>);
+
 const mockAddPlannedExpense = jest.fn();
 const mockUpdatePlannedExpense = jest.fn();
 const mockDeletePlannedExpense = jest.fn();
@@ -75,6 +79,7 @@ jest.mock('@/domains/planning/context/PlanningContext', () => ({
 jest.mock('@/domains/transactions/context/TransactionsContext', () => ({
 	useTransactionsContext: () => ({
 		transactions: [],
+		recurringTransactions: [],
 		addTransaction: mockAddTransaction,
 	}),
 }));

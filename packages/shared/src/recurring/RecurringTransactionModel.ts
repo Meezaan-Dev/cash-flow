@@ -11,6 +11,10 @@ export interface RecurringTransaction {
 	mode?: 'template' | 'scheduled';
 	frequency?: 'daily' | 'weekly' | 'monthly' | 'yearly';
 	expectedDate?: number;
+	startDate?: string;
+	endDate?: string;
+	futureAmount?: number;
+	futureAmountDate?: string;
 	displayOrder?: number;
 	createdAt?: Date | { toDate: () => Date };
 }
@@ -28,6 +32,10 @@ type RecurringDoc = {
 	mode?: string;
 	frequency?: string;
 	expectedDate?: unknown;
+	startDate?: unknown;
+	endDate?: unknown;
+	futureAmount?: unknown;
+	futureAmountDate?: unknown;
 	displayOrder?: unknown;
 	createdAt?: unknown;
 };
@@ -46,6 +54,9 @@ const normalizeExpectedDate = (value: unknown): number | undefined => {
 
 	return undefined;
 };
+
+const dateKey = (value: unknown): string | undefined =>
+	typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
 
 export const normalizeRecurringTransaction = (doc: RecurringDoc): RecurringTransaction => {
 	const recurringTransaction: RecurringTransaction = {
@@ -66,6 +77,11 @@ export const normalizeRecurringTransaction = (doc: RecurringDoc): RecurringTrans
 					: 'template',
 		frequency: doc.frequency as RecurringTransaction['frequency'],
 		expectedDate: normalizeExpectedDate(doc.expectedDate),
+		startDate: dateKey(doc.startDate),
+		endDate: dateKey(doc.endDate),
+		futureAmount: typeof doc.futureAmount === 'number' && Number.isFinite(doc.futureAmount) && doc.futureAmount > 0
+			? doc.futureAmount : undefined,
+		futureAmountDate: dateKey(doc.futureAmountDate),
 		displayOrder:
 			typeof doc.displayOrder === 'number' && Number.isInteger(doc.displayOrder) && doc.displayOrder >= 0
 				? doc.displayOrder
@@ -142,6 +158,12 @@ export const validateRecurringTransaction = (transaction: Partial<RecurringTrans
 			transaction.expectedDate > 31)
 	) {
 		errors.push('Expected date must be a day between 1 and 31');
+	}
+	if (transaction.startDate && transaction.endDate && transaction.endDate < transaction.startDate) {
+		errors.push('End date must be on or after start date');
+	}
+	if (Boolean(transaction.futureAmount) !== Boolean(transaction.futureAmountDate)) {
+		errors.push('A future amount needs an effective date');
 	}
 
 	return errors;

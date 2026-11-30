@@ -21,6 +21,7 @@ import {
 import { Loader2 } from 'lucide-react';
 import { mergeCategoryOptions } from '@cash-flow/shared/categories/categories';
 import { formatCurrency } from '@/utils/formatCurrency';
+import { parseLocalDateKey } from '@cash-flow/shared/utils/date';
 
 interface RecurringTransactionFormProps {
 	onClose: () => void;
@@ -44,6 +45,10 @@ const RecurringTransactionForm: React.FC<RecurringTransactionFormProps> = ({ onC
 		expense?.mode ?? (expense?.expectedDate ? 'scheduled' : 'template')
 	);
 	const [expectedDate, setExpectedDate] = useState<number | ''>(expense?.expectedDate ?? '');
+	const [startDate, setStartDate] = useState(expense?.startDate ?? '');
+	const [endDate, setEndDate] = useState(expense?.endDate ?? '');
+	const [futureAmount, setFutureAmount] = useState(expense?.futureAmount?.toString() ?? '');
+	const [futureAmountDate, setFutureAmountDate] = useState(expense?.futureAmountDate ?? '');
 	const [accountId, setAccountId] = useState(expense?.accountId ?? '');
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [error, setError] = useState('');
@@ -94,6 +99,10 @@ const RecurringTransactionForm: React.FC<RecurringTransactionFormProps> = ({ onC
 			setDescription(expense.description ?? '');
 			setMode(expense.mode ?? (expense.expectedDate ? 'scheduled' : 'template'));
 			setExpectedDate(expense.expectedDate ?? '');
+			setStartDate(expense.startDate ?? '');
+			setEndDate(expense.endDate ?? '');
+			setFutureAmount(expense.futureAmount?.toString() ?? '');
+			setFutureAmountDate(expense.futureAmountDate ?? '');
 			setAccountId(expense.accountId ?? '');
 			setError('');
 		} else {
@@ -105,6 +114,10 @@ const RecurringTransactionForm: React.FC<RecurringTransactionFormProps> = ({ onC
 			setDescription('');
 			setMode('template');
 			setExpectedDate('');
+			setStartDate('');
+			setEndDate('');
+			setFutureAmount('');
+			setFutureAmountDate('');
 			setAccountId('');
 			setError('');
 		}
@@ -135,6 +148,13 @@ const RecurringTransactionForm: React.FC<RecurringTransactionFormProps> = ({ onC
 			setError('Choose the day of month for this reminder.');
 			return;
 		}
+		if (mode === 'scheduled' && ((startDate && !parseLocalDateKey(startDate)) ||
+			(endDate && !parseLocalDateKey(endDate)) || (endDate && startDate && endDate < startDate) ||
+			Boolean(futureAmount) !== Boolean(futureAmountDate) ||
+			(futureAmountDate && !parseLocalDateKey(futureAmountDate)))) {
+			setError('Check the schedule dates and provide both a future amount and its effective date.');
+			return;
+		}
 		setIsSubmitting(true);
 		try {
 			const normalizedExpectedDate = expectedDate === '' ? undefined : expectedDate;
@@ -154,6 +174,10 @@ const RecurringTransactionForm: React.FC<RecurringTransactionFormProps> = ({ onC
 				| 'frequency'
 				| 'expectedDate'
 				| 'accountId'
+				| 'startDate'
+				| 'endDate'
+				| 'futureAmount'
+				| 'futureAmountDate'
 			> = {
 				title,
 				amount: Number(amount),
@@ -165,6 +189,10 @@ const RecurringTransactionForm: React.FC<RecurringTransactionFormProps> = ({ onC
 				mode,
 				frequency: mode === 'scheduled' ? 'monthly' : undefined,
 				expectedDate: mode === 'scheduled' ? normalizedExpectedDate : undefined,
+				startDate: mode === 'scheduled' ? startDate || undefined : undefined,
+				endDate: mode === 'scheduled' ? endDate || undefined : undefined,
+				futureAmount: mode === 'scheduled' && futureAmount ? Number(futureAmount) : undefined,
+				futureAmountDate: mode === 'scheduled' ? futureAmountDate || undefined : undefined,
 			};
 
 			if (expense && expense.id) {
@@ -417,6 +445,12 @@ const RecurringTransactionForm: React.FC<RecurringTransactionFormProps> = ({ onC
 						</p>
 					</div>}
 				</div>
+				{mode === 'scheduled' && <div className="grid gap-4 md:grid-cols-2">
+					<div><Label htmlFor="re-start">Start date (optional)</Label><Input id="re-start" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></div>
+					<div><Label htmlFor="re-end">End date (optional)</Label><Input id="re-end" type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} /></div>
+					<div><Label htmlFor="re-future-amount">Future amount (optional)</Label><Input id="re-future-amount" type="number" min="0.01" step="0.01" value={futureAmount} onChange={(event) => setFutureAmount(event.target.value)} /></div>
+					<div><Label htmlFor="re-future-date">Amount effective from</Label><Input id="re-future-date" type="date" value={futureAmountDate} onChange={(event) => setFutureAmountDate(event.target.value)} /></div>
+				</div>}
 
 				{/* Description */}
 				<div className="space-y-2">

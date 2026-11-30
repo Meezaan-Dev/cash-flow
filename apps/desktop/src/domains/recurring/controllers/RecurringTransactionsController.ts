@@ -7,6 +7,7 @@ interface RecurringTransactionsControllerReturn {
 // Data
 recurringTransactions: RecurringTransaction[];
 loading: boolean;
+error: string | null;
 
 // CRUD operations
 addRecurringTransaction: (transaction: Omit<RecurringTransaction, 'id' | 'createdAt' | 'userId'>) => Promise<void>;
@@ -23,12 +24,14 @@ updateRecurringTransaction,
 deleteRecurringTransaction,
 reorderRecurringTransactions,
 loading,
+error,
 } = useRecurringTransactions();
 
 return {
 // Data
 recurringTransactions,
 loading,
+error,
 
 // CRUD operations
 addRecurringTransaction,

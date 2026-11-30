@@ -139,10 +139,10 @@ const MonthlyDigest: React.FC<MonthlyDigestProps> = ({
 			)}
 			<SummaryCardGrid>
 				<SummaryCard
-					label="Available balance"
+						label="Liquid cash"
 					amount={summary.availableBalance}
 					tone={summary.availableBalance >= 0 ? 'balance-positive' : 'balance-negative'}
-					note="Across linked accounts"
+							note="Debit and cash accounts; before commitments"
 					icon={<FiDollarSign className="h-4 w-4 text-blue-600 dark:text-blue-400" />}
 				/>
 				<SummaryCard

@@ -66,6 +66,7 @@ service cloud.firestore {
       return data.keys().hasOnly([
           'userId', 'accountId', 'title', 'amount', 'type', 'category',
           'subcategory', 'description', 'mode', 'frequency', 'expectedDate', 'displayOrder',
+          'startDate', 'endDate', 'futureAmount', 'futureAmountDate',
           'createdAt', 'updatedAt'
         ]) &&
         data.userId == userId &&
@@ -81,6 +82,12 @@ service cloud.firestore {
         (!('expectedDate' in data) ||
           (data.expectedDate is int && data.expectedDate >= 1 && data.expectedDate <= 31)) &&
         (!('displayOrder' in data) || (data.displayOrder is int && data.displayOrder >= 0)) &&
+		(!('startDate' in data) || (data.startDate is string && data.startDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
+		(!('endDate' in data) || (data.endDate is string && data.endDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
+		(!('startDate' in data) || !('endDate' in data) || data.startDate <= data.endDate) &&
+		(!('futureAmount' in data) == !('futureAmountDate' in data)) &&
+		(!('futureAmount' in data) || validMoney(data.futureAmount)) &&
+		(!('futureAmountDate' in data) || (data.futureAmountDate is string && data.futureAmountDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
 		(!('mode' in data) ||
 			(data.mode == 'template' && !('frequency' in data) && !('expectedDate' in data)) ||
 			(data.mode == 'scheduled' && data.frequency == 'monthly' && 'expectedDate' in data)) &&
@@ -91,7 +98,7 @@ service cloud.firestore {
     function validAccount(data, userId) {
       return data.keys().hasOnly([
           'userId', 'name', 'bank', 'type', 'currency', 'balance',
-          'creditLimit', 'color', 'icon', 'createdAt', 'updatedAt'
+          'creditLimit', 'color', 'icon', 'createdAt', 'updatedAt', 'lastConfirmedAt'
         ]) &&
         data.userId == userId &&
         requiredString(data, 'name', 120) &&
@@ -104,7 +111,8 @@ service cloud.firestore {
         optionalString(data, 'color', 7) &&
         optionalString(data, 'icon', 80) &&
         data.createdAt is timestamp &&
-        optionalTimestamp(data, 'updatedAt');
+        optionalTimestamp(data, 'updatedAt') &&
+        optionalTimestamp(data, 'lastConfirmedAt');
     }
 
     function preservesAccountBalance() {
@@ -182,7 +190,7 @@ service cloud.firestore {
     function validPlannedExpense(data, userId) {
       return data.keys().hasOnly([
           'userId', 'title', 'amount', 'targetMonth', 'expectedDate',
-          'category', 'subcategory', 'accountId', 'notes', 'url',
+          'category', 'subcategory', 'accountId', 'coveredByRecurringId', 'notes', 'url',
           'priority', 'status', 'displayOrder', 'transactionId', 'createdAt', 'updatedAt'
         ]) &&
         data.userId == userId &&
@@ -193,6 +201,7 @@ service cloud.firestore {
         requiredString(data, 'category', 80) &&
         optionalString(data, 'subcategory', 80) &&
         optionalString(data, 'accountId', 1500) &&
+		optionalString(data, 'coveredByRecurringId', 1500) &&
         optionalString(data, 'notes', 2000) &&
         optionalString(data, 'url', 2000) &&
         (!('priority' in data) || data.priority in ['low', 'medium', 'high']) &&
@@ -206,7 +215,8 @@ service cloud.firestore {
     function validPaymentPlan(data, userId) {
       return data.keys().hasOnly([
           'userId', 'itemName', 'originalTotal', 'basePaidAmount',
-          'expectedPaymentAmount', 'startDate', 'expectedCompletionDate',
+          'expectedPaymentAmount', 'settlementQuoteAmount', 'settlementFees',
+          'settlementQuoteValidUntil', 'startDate', 'expectedCompletionDate',
           'category', 'url', 'notes', 'status', 'linkedTransactionIds',
           'createdAt', 'updatedAt'
         ]) &&
@@ -215,6 +225,11 @@ service cloud.firestore {
         validMoney(data.originalTotal) &&
         optionalNonNegativeMoney(data, 'basePaidAmount') &&
         optionalMoney(data, 'expectedPaymentAmount') &&
+		optionalMoney(data, 'settlementQuoteAmount') &&
+		optionalNonNegativeMoney(data, 'settlementFees') &&
+		(('settlementQuoteAmount' in data) == ('settlementQuoteValidUntil' in data)) &&
+		(!('settlementQuoteValidUntil' in data) ||
+			(data.settlementQuoteValidUntil is string && data.settlementQuoteValidUntil.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
         optionalTimestamp(data, 'startDate') &&
         optionalTimestamp(data, 'expectedCompletionDate') &&
         optionalString(data, 'category', 80) &&
@@ -260,6 +275,56 @@ service cloud.firestore {
           request.resource.data.userId == resource.data.userId &&
           request.resource.data.createdAt == resource.data.createdAt &&
           preservesAccountBalance();
+      }
+
+      match /financeSettings/{settingsId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && settingsId == 'default' &&
+          request.resource.data.keys().hasOnly([
+            'userId', 'paydayDay', 'minimumBuffer', 'monthlySavings',
+            'spendableSavingsAccountIds', 'staleAfterDays'
+          ]) &&
+          request.resource.data.userId == userId &&
+          request.resource.data.paydayDay is int &&
+          request.resource.data.paydayDay >= 1 && request.resource.data.paydayDay <= 31 &&
+          request.resource.data.minimumBuffer is number &&
+          request.resource.data.minimumBuffer >= 0 &&
+          request.resource.data.monthlySavings is number &&
+          request.resource.data.monthlySavings >= 0 &&
+          request.resource.data.spendableSavingsAccountIds is list &&
+          request.resource.data.spendableSavingsAccountIds.size() <= 50 &&
+          request.resource.data.staleAfterDays is int &&
+          request.resource.data.staleAfterDays >= 1 &&
+          request.resource.data.staleAfterDays <= 365;
+        allow delete: if false;
+      }
+
+      match /savingsGoals/{goalId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          request.resource.data.keys().hasOnly([
+            'userId', 'name', 'accountId', 'targetAmount', 'allocatedAmount', 'targetDate'
+          ]) &&
+          request.resource.data.userId == userId &&
+          requiredString(request.resource.data, 'name', 200) &&
+          requiredString(request.resource.data, 'accountId', 1500) &&
+          validMoney(request.resource.data.targetAmount) &&
+          request.resource.data.allocatedAmount is number &&
+          request.resource.data.allocatedAmount >= 0 &&
+          request.resource.data.allocatedAmount <= 1000000000000 &&
+          (!('targetDate' in request.resource.data) ||
+            (request.resource.data.targetDate is string &&
+             request.resource.data.targetDate.matches('^\\d{4}-\\d{2}-\\d{2}$')));
+      }
+
+      match /planningPrompts/{promptId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          promptId in ['annual-insurance', 'vehicle-maintenance', 'health-costs', 'gifts', 'travel'] &&
+          request.resource.data.keys().hasOnly(['userId', 'decision']) &&
+          request.resource.data.userId == userId &&
+          request.resource.data.decision in ['applicable', 'covered', 'deferred', 'irrelevant'];
+        allow delete: if false;
       }
 
       match /budgets/{budgetId} {

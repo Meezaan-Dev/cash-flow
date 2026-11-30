@@ -42,6 +42,13 @@ const normalizeAccountFields = (
 		normalized.type = account.type;
 	}
 	if (account.balance !== undefined) normalized.balance = assertFiniteMoney(account.balance, 'Balance');
+	if (account.lastConfirmedAt !== undefined) {
+		const confirmedAt = account.lastConfirmedAt instanceof Date
+			? account.lastConfirmedAt
+			: account.lastConfirmedAt.toDate();
+		if (Number.isNaN(confirmedAt.getTime())) throw new Error('Confirmation date is invalid.');
+		normalized.lastConfirmedAt = Timestamp.fromDate(confirmedAt);
+	}
 	if (account.creditLimit !== undefined) {
 		const creditLimit = assertFiniteMoney(account.creditLimit, 'Credit limit');
 		if (creditLimit < 0) throw new Error('Credit limit cannot be negative.');
@@ -66,17 +73,20 @@ const normalizeAccountFields = (
 export const useAccounts = () => {
 	const [accounts, setAccounts] = useState<Account[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState<string | null>(null);
 	const { user, authReady } = useAuthUser();
 
 	useEffect(() => {
 		if (!authReady) return;
 		if (!user) {
 			setAccounts([]);
+			setError(null);
 			setLoading(false);
 			return;
 		}
 
 		setLoading(true);
+		setError(null);
 		const col = collection(db, 'users', user.uid, 'accounts');
 		const q = query(col);
 
@@ -85,9 +95,11 @@ export const useAccounts = () => {
 				normalizeAccount({ id: d.id, ...d.data() })
 			);
 			setAccounts(fetched);
+			setError(null);
 			setLoading(false);
 		}, (error) => {
 			console.error('Error fetching accounts:', error);
+			setError('Accounts could not be loaded.');
 			setLoading(false);
 		});
 
@@ -133,5 +145,6 @@ export const useAccounts = () => {
 		deleteAccount,
 		updateBalance,
 		loading,
+		error,
 	};
 };

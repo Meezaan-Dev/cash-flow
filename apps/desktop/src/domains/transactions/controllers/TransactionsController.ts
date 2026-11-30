@@ -40,6 +40,7 @@ interface AddTransferData {
 interface TransactionsControllerReturn {
 	transactions: Transaction[];
 	loading: boolean;
+	error: string | null;
 	addTransaction: (data: AddTransactionData) => Promise<string>;
 	addTransfer: (data: AddTransferData) => Promise<void>;
 	updateTransaction: (id: string, updates: Partial<Transaction>) => Promise<void>;
@@ -81,11 +82,13 @@ export const useTransactionsController = (): TransactionsControllerReturn => {
 		hasMoreTransactions,
 		loadingMoreTransactions,
 		loading,
+		error,
 	} = useTransactions();
 
 	return {
 		transactions,
 		loading,
+		error,
 		addTransaction,
 		addTransfer,
 		updateTransaction,

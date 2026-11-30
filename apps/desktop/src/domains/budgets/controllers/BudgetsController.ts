@@ -6,6 +6,7 @@ import { UpdateBudgetInput } from '@/domains/budgets/services/budgetService';
 export interface BudgetsControllerReturn {
 	budgets: Budget[];
 	loading: boolean;
+	error: string | null;
 	addBudget: (budget: BudgetFormData) => Promise<void>;
 	updateBudget: (id: string, updates: UpdateBudgetInput) => Promise<void>;
 	deleteBudget: (id: string) => Promise<void>;

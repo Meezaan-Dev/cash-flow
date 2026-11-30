@@ -50,6 +50,7 @@ export interface Account {
 	color?: string;
 	icon?: string;
 	createdAt?: Date | { toDate: () => Date };
+	lastConfirmedAt?: Date | { toDate: () => Date };
 }
 
 // Transaction

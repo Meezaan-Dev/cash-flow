@@ -28,6 +28,7 @@ import {
 	normalizeOptionalText,
 	normalizeRequiredText,
 } from '../validation';
+import { parseLocalDateKey } from '../utils/date';
 
 export type AddPlannedExpenseData = Omit<
 	PlannedExpense,
@@ -112,6 +113,11 @@ const sanitizePlannedExpense = (
 		);
 		if (accountId) sanitized.accountId = accountId;
 		else if (allowFieldDelete) sanitized.accountId = deleteField();
+	}
+	if (Object.prototype.hasOwnProperty.call(payload, 'coveredByRecurringId')) {
+		const id = normalizeOptionalText(payload.coveredByRecurringId, 'Recurring commitment', TEXT_LIMITS.documentId);
+		if (id) sanitized.coveredByRecurringId = id;
+		else if (allowFieldDelete) sanitized.coveredByRecurringId = deleteField();
 	}
 	if (Object.prototype.hasOwnProperty.call(payload, 'notes')) {
 		const notes = normalizeOptionalText(payload.notes, 'Notes', NOTES_LIMIT);
@@ -199,6 +205,30 @@ const sanitizePaymentPlan = (
 			);
 		}
 	}
+	for (const field of ['settlementQuoteAmount', 'settlementFees'] as const) {
+		if (Object.prototype.hasOwnProperty.call(payload, field)) {
+			const value = payload[field];
+			if (value === undefined) {
+				if (allowFieldDelete) sanitized[field] = deleteField();
+			} else {
+				const amount = assertFiniteMoney(value, field);
+				if (amount < 0 || (field === 'settlementQuoteAmount' && amount === 0)) {
+					throw new Error(`${field} must be positive.`);
+				}
+				sanitized[field] = amount;
+			}
+		}
+	}
+	if (Object.prototype.hasOwnProperty.call(payload, 'settlementQuoteValidUntil')) {
+		if (!payload.settlementQuoteValidUntil) {
+			if (allowFieldDelete) sanitized.settlementQuoteValidUntil = deleteField();
+		} else if (parseLocalDateKey(payload.settlementQuoteValidUntil)) {
+			sanitized.settlementQuoteValidUntil = payload.settlementQuoteValidUntil;
+		} else throw new Error('Settlement quote validity date is invalid.');
+	}
+	if (Boolean(payload.settlementQuoteAmount) !== Boolean(payload.settlementQuoteValidUntil)) {
+		throw new Error('A settlement quote needs an amount and validity date.');
+	}
 	if (Object.prototype.hasOwnProperty.call(payload, 'startDate')) {
 		const date = assertValidDate(payload.startDate, 'Start date');
 		if (date) sanitized.startDate = toTimestamp(date);
@@ -250,6 +280,7 @@ export const usePlanning = () => {
 	const [plannedExpenses, setPlannedExpenses] = useState<PlannedExpense[]>([]);
 	const [paymentPlans, setPaymentPlans] = useState<PaymentPlan[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState<string | null>(null);
 	const { user, authReady } = useAuthUser();
 
 	useEffect(() => {
@@ -258,10 +289,12 @@ export const usePlanning = () => {
 			setPlannedExpenses([]);
 			setPaymentPlans([]);
 			setLoading(false);
+			setError(null);
 			return;
 		}
 
 		setLoading(true);
+		setError(null);
 		let plannedLoaded = false;
 		let paymentPlansLoaded = false;
 		const markLoaded = () => {
@@ -284,6 +317,7 @@ export const usePlanning = () => {
 			},
 			(error) => {
 				console.error('Error fetching planned expenses:', error);
+				setError('Planned expenses could not be loaded.');
 				plannedLoaded = true;
 				markLoaded();
 			}
@@ -305,6 +339,7 @@ export const usePlanning = () => {
 			},
 			(error) => {
 				console.error('Error fetching payment plans:', error);
+				setError('Payment plans could not be loaded.');
 				paymentPlansLoaded = true;
 				markLoaded();
 			}
@@ -414,6 +449,7 @@ export const usePlanning = () => {
 		plannedExpenses,
 		paymentPlans,
 		loading,
+		error,
 		addPlannedExpense,
 		updatePlannedExpense,
 		deletePlannedExpense,

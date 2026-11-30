@@ -1,5 +1,5 @@
 import {
-	calculateAvailableBalance,
+	calculateLiquidCash,
 	calculateNetWorth,
 } from '@cash-flow/shared/accounts/AccountModel';
 import {
@@ -79,7 +79,7 @@ export const calculateDashboardSummary = (
 		expense,
 		saved: income - expense,
 		transactionCount: monthTransactions.length,
-		availableBalance: calculateAvailableBalance(accounts),
+		availableBalance: calculateLiquidCash(accounts),
 		netWorth,
 		monthLabel: today.toLocaleDateString('en-ZA', {
 			month: 'long',

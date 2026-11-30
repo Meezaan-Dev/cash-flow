@@ -73,7 +73,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 	activeView,
 }) => {
 	const { currentUser } = useAuth();
-	const { accounts, calculateAvailableBalance, loading: accountsLoading } = useAccountsContext();
+	const { accounts, calculateAvailableBalance, loading: accountsLoading, error: accountsError } = useAccountsContext();
 	const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
 
 	useEffect(() => {
@@ -83,7 +83,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 	}, []);
 
 	const availableBalance = calculateAvailableBalance();
-	const hasNoAccounts = !accountsLoading && accounts.length === 0;
+	const hasNoAccounts = !accountsLoading && !accountsError && accounts.length === 0;
 	const isNavActive = (id: NavItem['id']) =>
 		id === 'history' ? activeView === 'table' || activeView === 'list' : activeView === id;
 
@@ -148,10 +148,10 @@ const Sidebar: React.FC<SidebarProps> = ({
 								<h3 className="text-lg font-semibold leading-tight tracking-tight text-gray-900 dark:text-gray-50">
 									CashFlow
 								</h3>
-								{accounts.length > 0 && (
+								{!accountsLoading && !accountsError && accounts.length > 0 && (
 									<div className="mt-1 truncate">
 										<p className={cn(sectionLabel, 'normal-case tracking-normal')}>
-											Available
+												Liquid cash
 										</p>
 										<Currency amount={availableBalance} className="text-sm" />
 									</div>
