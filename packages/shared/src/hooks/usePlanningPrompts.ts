@@ -26,7 +26,7 @@ export const usePlanningPrompts = () => {
 			return;
 		}
 		setLoading(true);
-		return onSnapshot(collection(db, 'users', user.uid, 'planningPrompts'), (snapshot) => {
+		const unsubscribe = onSnapshot(collection(db, 'users', user.uid, 'planningPrompts'), (snapshot) => {
 			const next: Record<string, PromptDecision> = {};
 			for (const item of snapshot.docs) {
 				const decision = item.data().decision;
@@ -37,9 +37,13 @@ export const usePlanningPrompts = () => {
 			setError(null);
 			setLoading(false);
 		}, () => {
-			setError('Planning checklist could not be loaded.');
+			// The checklist is optional and may not exist in older deployments.
+			setDecisions({});
+			setError(null);
 			setLoading(false);
 		});
+		setLoading(false);
+		return unsubscribe;
 	}, [authReady, user]);
 	const saveDecision = async (id: string, decision: PromptDecision) => {
 		if (!user) throw new Error('User not authenticated');

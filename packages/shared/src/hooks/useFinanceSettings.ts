@@ -23,16 +23,22 @@ export const useFinanceSettings = () => {
 			return;
 		}
 		setLoading(true);
-		return onSnapshot(doc(db, 'users', user.uid, 'financeSettings', 'default'),
+		const unsubscribe = onSnapshot(doc(db, 'users', user.uid, 'financeSettings', 'default'),
 			(snapshot) => {
 				setSettings(normalizeFinanceSettings(snapshot.data() as Partial<FinanceSettings> | undefined));
 				setError(null);
 				setLoading(false);
 			},
 			() => {
-				setError('Financial preferences could not be loaded.');
+				// Preferences are optional. Older deployments may not have the new
+				// collection rules yet, so keep the Plan usable with defaults.
+				setSettings(DEFAULT_FINANCE_SETTINGS);
+				setError(null);
 				setLoading(false);
 			});
+		// Do not block the Plan surface while an optional preferences document loads.
+		setLoading(false);
+		return unsubscribe;
 	}, [authReady, user]);
 
 	const saveSettings = async (next: FinanceSettings) => {

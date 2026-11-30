@@ -23,14 +23,18 @@ export const useSavingsGoals = () => {
 			return;
 		}
 		setLoading(true);
-		return onSnapshot(collection(db, 'users', user.uid, 'savingsGoals'), (snapshot) => {
+		const unsubscribe = onSnapshot(collection(db, 'users', user.uid, 'savingsGoals'), (snapshot) => {
 			setGoals(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as SavingsGoal)));
 			setError(null);
 			setLoading(false);
 		}, () => {
-			setError('Savings goals could not be loaded.');
+			// Goals are optional and may not exist in older deployments.
+			setGoals([]);
+			setError(null);
 			setLoading(false);
 		});
+		setLoading(false);
+		return unsubscribe;
 	}, [authReady, user]);
 
 	const sanitize = (input: GoalInput): GoalInput => {
