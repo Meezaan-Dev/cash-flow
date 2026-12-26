@@ -81,6 +81,10 @@ VITE_API_BASE_URL=
 
 `VITE_API_BASE_URL` is optional because the client has a production Cloud Functions fallback. Set it when targeting a different Firebase project or emulator.
 
+### Netlify secrets scanning
+
+These values are public browser config: Vite inlines every `VITE_*` variable into the bundle. Netlify fails the build when a variable marked secret appears in the output, so `netlify.toml` lists them by name in `SECRETS_SCAN_OMIT_KEYS`. When adding a new public `VITE_*` variable that is marked secret in Netlify, add it to that list. Never give a real credential a `VITE_` prefix, and keep scanning enabled so it still covers everything else.
+
 ## Cloud Functions
 
 Main API endpoints live in `functions/src/index.ts`:
